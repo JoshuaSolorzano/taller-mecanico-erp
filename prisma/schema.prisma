@@ -1,0 +1,1024 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ============================================
+// MODELOS DE EMPRESAS (MULTI-TENANT)
+// ============================================
+
+model Empresa {
+  id              String         @id @default(cuid())
+  nombre          String
+  razonSocial     String?
+  ruc             String?        @unique
+  telefono        String?
+  email           String?
+  direccion       String?
+  ciudad          String?
+  pais            String?        @default("Perú")
+  logo            String?        // URL del logo
+  activo          Boolean        @default(true)
+  estado          EstadoEmpresa  @default(ACTIVA)
+  plan            PlanEmpresa    @default(BASICO)
+  motivoSuspension String?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  // Relaciones
+  sucursales      Sucursal[]
+  usuarios        Usuario[]
+  clientes        Cliente[]
+  vehiculos       Vehiculo[]
+  proveedores     Proveedor[]
+  autopartes      AutoParte[]
+  servicios       Servicio[]
+  ordenes         Orden[]
+  facturas        Factura[]
+  ventas          Venta[]
+  ordenesCompra   OrdenCompra[]
+  movimientos     MovimientoInventario[]
+  mecanicos       Mecanico[]
+  configuracion   ConfiguracionEmpresa?
+  auditoriaLogs   AuditoriaLog[]
+  notificaciones  Notificacion[]
+  intentosLogin   IntentosLogin[]
+  citas           Cita[]
+
+  @@index([ruc])
+  @@index([nombre])
+  @@index([estado])
+}
+
+// ============================================
+// MODELOS DE USUARIOS Y AUTENTICACIÓN
+// ============================================
+
+model Usuario {
+  id              String      @id @default(cuid())
+  email           String      @unique
+  password        String      // Hash de la contraseña
+  nombre          String
+  apellido        String
+  telefono        String?
+  avatarUrl       String?
+  activo          Boolean     @default(true)
+
+  // Rol y permisos
+  rol             RolUsuario  @default(VENDEDOR)
+
+  // Asociación con empresa (para usuarios normales)
+  empresaId       String?
+  empresa         Empresa?    @relation(fields: [empresaId], references: [id])
+
+  // Asociación con sucursal
+  sucursalId      String?
+  sucursal        Sucursal?   @relation(fields: [sucursalId], references: [id])
+
+  // Reset de contraseña
+  resetPasswordToken   String?  @unique
+  resetPasswordExpiry  DateTime?
+
+  // Información adicional
+  ultimoAcceso    DateTime?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  notificaciones  Notificacion[]
+
+  @@index([email])
+  @@index([rol])
+  @@index([empresaId])
+  @@index([sucursalId])
+}
+
+// ============================================
+// MODELOS DE SUCURSALES
+// ============================================
+
+model Sucursal {
+  id              String      @id @default(cuid())
+  codigo          String      @unique
+  nombre          String
+  direccion       String?
+  ciudad          String?
+  pais            String?     @default("Perú")
+  telefono        String?
+  email           String?
+  esPrincipal     Boolean     @default(false)
+  activo          Boolean     @default(true)
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  // Asociación con empresa
+  empresaId       String
+  empresa         Empresa     @relation(fields: [empresaId], references: [id])
+
+  // Relaciones
+  autopartes      AutoParte[]
+  ordenes         Orden[]
+  ventas          Venta[]
+  ordenesCompra   OrdenCompra[]
+  movimientos     MovimientoInventario[]
+  usuarios        Usuario[]
+  citas           Cita[]
+
+  @@index([codigo])
+  @@index([nombre])
+  @@index([empresaId])
+}
+
+// ============================================
+// MODELOS DE CLIENTES Y VEHÍCULOS
+// ============================================
+
+model Cliente {
+  id             String       @id @default(cuid())
+  nombre         String
+  apellido       String?
+  tipoDocumento  String?      // DNI, RUC, Pasaporte
+  numeroDocumento String?     @unique
+  telefono       String?
+  telefonoAlt    String?      // Teléfono alternativo
+  email          String?      @unique
+  direccion      String?
+  ciudad         String?
+  codigoPostal   String?
+  notas          String?      @db.Text
+  esEmpresa      Boolean      @default(false)
+  activo         Boolean      @default(true)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  // Asociación con empresa
+  empresaId      String
+  empresa        Empresa      @relation(fields: [empresaId], references: [id])
+
+  vehiculos      Vehiculo[]
+  ordenes        Orden[]
+  facturas       Factura[]
+  ventas         Venta[]
+  citas          Cita[]
+
+  @@index([empresaId])
+  @@unique([empresaId, numeroDocumento])
+  @@unique([empresaId, email])
+}
+
+model Vehiculo {
+  id              String       @id @default(cuid())
+  tipoVehiculo    TipoVehiculo @default(AUTO) // AUTO o MOTO
+  marca           String
+  modelo          String
+  anio            Int
+  color           String?
+  placa           String       @unique
+  vin             String?      @unique
+  numeroMotor     String?
+  kilometraje     Int?
+  combustible     TipoCombustible?
+  transmision     TipoTransmision?
+  observaciones   String?      @db.Text
+  activo          Boolean      @default(true)
+
+  clienteId       String
+  cliente         Cliente      @relation(fields: [clienteId], references: [id], onDelete: Cascade)
+
+  // Asociación con empresa
+  empresaId       String
+  empresa         Empresa      @relation(fields: [empresaId], references: [id])
+
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  ordenes         Orden[]
+  historialMantenimiento HistorialMantenimiento[]
+  ventas          Venta[]
+  citas           Cita[]
+
+  @@index([placa])
+  @@index([clienteId])
+  @@index([empresaId])
+}
+
+// ============================================
+// MODELOS DE INVENTARIO
+// ============================================
+
+model Proveedor {
+  id              String            @id @default(cuid())
+  codigo          String
+  nombre          String
+  nombreContacto  String?
+  telefono        String?
+  email           String?
+  direccion       String?
+  ciudad          String?
+  pais            String?
+  ruc             String?
+  condicionesPago String?           // Crédito a 30 días, Contado, etc.
+  tiempoEntrega   String?           // 3-5 días, 1 semana, etc.
+  notas           String?           @db.Text
+  activo          Boolean           @default(true)
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  // Asociación con empresa
+  empresaId       String
+  empresa         Empresa           @relation(fields: [empresaId], references: [id])
+
+  autopartes      AutoParte[]
+  ordenesCompra   OrdenCompra[]
+
+  @@index([nombre])
+  @@index([empresaId])
+  @@unique([empresaId, codigo])
+  @@unique([empresaId, ruc])
+}
+
+model AutoParte {
+  id              String            @id @default(cuid())
+  codigo          String            @unique
+  nombre          String
+  descripcion     String?           @db.Text
+  categoria       CategoriaRepuesto
+  marca           String?
+  modelo          String?           // Compatible con qué modelos
+  estadoParte     EstadoParte       @default(NUEVO) // NUEVO o USADO
+  cantidad        Int               @default(0)
+  stockMinimo     Int               @default(5)
+  precioCompra    Float
+  precioVenta     Float
+  ubicacion       String?
+  codigoBarras    String?           @unique
+  activo          Boolean           @default(true)
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  // Relación con sucursal
+  sucursalId      String?
+  sucursal        Sucursal?         @relation(fields: [sucursalId], references: [id])
+
+  // Relación con proveedor
+  proveedorId     String?
+  proveedor       Proveedor?        @relation(fields: [proveedorId], references: [id])
+
+  // Asociación con empresa
+  empresaId       String
+  empresa         Empresa           @relation(fields: [empresaId], references: [id])
+
+  ordenAutoPartes OrdenAutoParte[]
+  movimientos     MovimientoInventario[]
+  ventaProductos  VentaProducto[]
+  ordenCompraItems OrdenCompraItem[]
+
+  @@index([codigo])
+  @@index([categoria])
+  @@index([estadoParte])
+  @@index([proveedorId])
+  @@index([sucursalId])
+  @@index([empresaId])
+}
+
+model OrdenCompra {
+  id              String            @id @default(cuid())
+  numeroOrden     String            @unique
+  fecha           DateTime          @default(now())
+  fechaEsperada   DateTime?
+  fechaRecibida   DateTime?
+  estado          EstadoOrdenCompra @default(PENDIENTE)
+
+  // Relación con sucursal
+  sucursalId      String?
+  sucursal        Sucursal?         @relation(fields: [sucursalId], references: [id])
+
+  // Relación con proveedor
+  proveedorId     String
+  proveedor       Proveedor         @relation(fields: [proveedorId], references: [id])
+
+  // Asociación con empresa
+  empresaId       String
+  empresa         Empresa           @relation(fields: [empresaId], references: [id])
+
+  // Costos
+  subtotal        Float             @default(0)
+  descuento       Float             @default(0)
+  impuesto        Float             @default(0)
+  costoEnvio      Float             @default(0)
+  total           Float             @default(0)
+
+  // Información de pago
+  metodoPago      MetodoPago        @default(TRANSFERENCIA)
+  estadoPago      EstadoPago        @default(PENDIENTE)
+  fechaPago       DateTime?
+
+  // Información adicional
+  observaciones   String?           @db.Text
+  responsable     String?           // Quién realizó la orden
+
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  items           OrdenCompraItem[]
+
+  @@index([numeroOrden])
+  @@index([proveedorId])
+  @@index([estado])
+  @@index([fecha])
+  @@index([sucursalId])
+  @@index([empresaId])
+}
+
+model OrdenCompraItem {
+  id              String        @id @default(cuid())
+  ordenCompraId   String
+  ordenCompra     OrdenCompra   @relation(fields: [ordenCompraId], references: [id], onDelete: Cascade)
+
+  autoParteId     String
+  autoParte       AutoParte     @relation(fields: [autoParteId], references: [id])
+
+  cantidad        Int
+  cantidadRecibida Int          @default(0)
+  precioUnitario  Float
+  descuento       Float         @default(0)
+  subtotal        Float
+
+  createdAt       DateTime      @default(now())
+
+  @@unique([ordenCompraId, autoParteId])
+  @@index([ordenCompraId])
+  @@index([autoParteId])
+}
+
+model MovimientoInventario {
+  id              String            @id @default(cuid())
+  autoParteId     String
+  autoParte       AutoParte         @relation(fields: [autoParteId], references: [id])
+
+  // Relación con sucursal
+  sucursalId      String?
+  sucursal        Sucursal?         @relation(fields: [sucursalId], references: [id])
+
+  // Asociación con empresa
+  empresaId       String
+  empresa         Empresa           @relation(fields: [empresaId], references: [id])
+
+  tipo            TipoMovimiento    // ENTRADA, SALIDA, AJUSTE, DEVOLUCION
+  cantidad        Int
+  cantidadAnterior Int
+  cantidadNueva   Int
+  motivo          String?           @db.Text
+  referencia      String?           // Número de orden, factura, orden de compra, etc.
+  tipoReferencia  String?           // VENTA, ORDEN_COMPRA, ORDEN_TRABAJO, AJUSTE
+  costo           Float?            // Costo unitario en caso de entrada
+  usuario         String?
+  createdAt       DateTime          @default(now())
+
+  @@index([autoParteId])
+  @@index([createdAt])
+  @@index([tipo])
+  @@index([tipoReferencia])
+  @@index([sucursalId])
+  @@index([empresaId])
+}
+
+// ============================================
+// MODELOS DE SERVICIOS Y ÓRDENES
+// ============================================
+
+model Servicio {
+  id              String      @id @default(cuid())
+  codigo          String      @unique
+  nombre          String
+  descripcion     String?     @db.Text
+  categoria       CategoriaServicio
+  precio          Float
+  duracionEstimada Int?       // En minutos
+  activo          Boolean     @default(true)
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  // Asociación con empresa
+  empresaId       String
+  empresa         Empresa     @relation(fields: [empresaId], references: [id])
+
+  ordenServicios  OrdenServicio[]
+  ventaServicios  VentaServicio[]
+
+  @@index([categoria])
+  @@index([empresaId])
+}
+
+model Orden {
+  id              String           @id @default(cuid())
+  numeroOrden     String           @unique
+  fechaIngreso    DateTime         @default(now())
+  fechaEstimada   DateTime?
+  fechaCompletada DateTime?
+  estado          EstadoOrden      @default(RECEPCIONADO)
+  prioridad       Prioridad        @default(NORMAL)
+
+  // Relación con sucursal
+  sucursalId      String?
+  sucursal        Sucursal?        @relation(fields: [sucursalId], references: [id])
+
+  // Información del vehículo y cliente
+  clienteId       String
+  cliente         Cliente          @relation(fields: [clienteId], references: [id])
+  vehiculoId      String
+  vehiculo        Vehiculo         @relation(fields: [vehiculoId], references: [id])
+  kilometraje     Int?
+  nivelCombustible String?         // 1/4, 1/2, 3/4, Full
+
+  // Mecánico asignado
+  mecanicoId      String?
+  mecanico        Mecanico?        @relation(fields: [mecanicoId], references: [id])
+
+  // Asociación con empresa
+  empresaId       String
+  empresa         Empresa          @relation(fields: [empresaId], references: [id])
+
+  // Descripción y diagnóstico
+  motivoIngreso   String           @db.Text
+  diagnostico     String?          @db.Text
+  observaciones   String?          @db.Text
+
+  // Costos
+  subtotalServicios Float          @default(0)
+  subtotalRepuestos Float          @default(0)
+  descuento       Float            @default(0)
+  impuesto        Float            @default(0)
+  total           Float            @default(0)
+
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  servicios       OrdenServicio[]
+  repuestos       OrdenAutoParte[]
+  historial       HistorialOrden[]
+  factura         Factura?
+
+  @@index([numeroOrden])
+  @@index([estado])
+  @@index([clienteId])
+  @@index([vehiculoId])
+  @@index([mecanicoId])
+  @@index([sucursalId])
+  @@index([empresaId])
+}
+
+model OrdenServicio {
+  id           String    @id @default(cuid())
+  ordenId      String
+  orden        Orden     @relation(fields: [ordenId], references: [id], onDelete: Cascade)
+  servicioId   String
+  servicio     Servicio  @relation(fields: [servicioId], references: [id])
+  cantidad     Int       @default(1)
+  precioUnitario Float
+  subtotal     Float
+  estado       EstadoServicio @default(PENDIENTE)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@unique([ordenId, servicioId])
+}
+
+model OrdenAutoParte {
+  id           String    @id @default(cuid())
+  ordenId      String
+  orden        Orden     @relation(fields: [ordenId], references: [id], onDelete: Cascade)
+  autoParteId  String
+  autoParte    AutoParte @relation(fields: [autoParteId], references: [id])
+  cantidad     Int
+  precioUnitario Float
+  subtotal     Float
+  createdAt    DateTime  @default(now())
+
+  @@unique([ordenId, autoParteId])
+}
+
+model HistorialOrden {
+  id          String      @id @default(cuid())
+  ordenId     String
+  orden       Orden       @relation(fields: [ordenId], references: [id], onDelete: Cascade)
+  estadoAnterior EstadoOrden?
+  estadoNuevo EstadoOrden
+  comentario  String?     @db.Text
+  usuario     String?
+  createdAt   DateTime    @default(now())
+
+  @@index([ordenId])
+}
+
+// ============================================
+// MODELOS DE PERSONAL
+// ============================================
+
+model Mecanico {
+  id              String     @id @default(cuid())
+  nombre          String
+  apellido        String
+  numeroDocumento String?    @unique
+  telefono        String?
+  email           String?    @unique
+  especialidad    String?
+  fechaIngreso    DateTime?
+  salario         Float?
+  activo          Boolean    @default(true)
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  // Asociación con empresa
+  empresaId       String
+  empresa         Empresa    @relation(fields: [empresaId], references: [id])
+
+  ordenes         Orden[]
+  citas           Cita[]
+
+  @@index([numeroDocumento])
+  @@index([empresaId])
+}
+
+// ============================================
+// MODELOS DE FACTURACIÓN
+// ============================================
+
+model Factura {
+  id              String      @id @default(cuid())
+  numeroFactura   String      @unique
+  fecha           DateTime    @default(now())
+
+  clienteId       String
+  cliente         Cliente     @relation(fields: [clienteId], references: [id])
+
+  ordenId         String      @unique
+  orden           Orden       @relation(fields: [ordenId], references: [id])
+
+  // Asociación con empresa
+  empresaId       String
+  empresa         Empresa     @relation(fields: [empresaId], references: [id])
+
+  subtotal        Float
+  descuento       Float       @default(0)
+  impuesto        Float
+  total           Float
+
+  metodoPago      MetodoPago  @default(EFECTIVO)
+  estadoPago      EstadoPago  @default(PENDIENTE)
+  fechaPago       DateTime?
+
+  observaciones   String?     @db.Text
+
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  @@index([numeroFactura])
+  @@index([clienteId])
+  @@index([estadoPago])
+  @@index([empresaId])
+}
+
+// ============================================
+// MODELOS DE HISTORIAL DE MANTENIMIENTO
+// ============================================
+
+model HistorialMantenimiento {
+  id              String      @id @default(cuid())
+  vehiculoId      String
+  vehiculo        Vehiculo    @relation(fields: [vehiculoId], references: [id], onDelete: Cascade)
+  fecha           DateTime    @default(now())
+  kilometraje     Int?
+  tipoMantenimiento String    // Preventivo, Correctivo
+  descripcion     String      @db.Text
+  costo           Float?
+  proximoMantenimiento Int?    // Kilometraje del próximo mantenimiento
+  createdAt       DateTime    @default(now())
+
+  @@index([vehiculoId])
+}
+
+// ============================================
+// MODELOS DE VENTAS
+// ============================================
+
+model Venta {
+  id              String          @id @default(cuid())
+  numeroVenta     String          @unique
+  fecha           DateTime        @default(now())
+  tipo            TipoVenta       // PRODUCTO, SERVICIO, MIXTA
+
+  // Relación con sucursal
+  sucursalId      String?
+  sucursal        Sucursal?       @relation(fields: [sucursalId], references: [id])
+
+  // Relación con cliente (opcional para ventas de mostrador / POS sin cliente identificado)
+  clienteId       String?
+  cliente         Cliente?        @relation(fields: [clienteId], references: [id])
+
+  // Relación con vehículo (opcional - puede ser una venta sin vehículo)
+  vehiculoId      String?
+  vehiculo        Vehiculo?       @relation(fields: [vehiculoId], references: [id])
+
+  // Asociación con empresa
+  empresaId       String
+  empresa         Empresa         @relation(fields: [empresaId], references: [id])
+
+  // Información de la venta
+  descripcion     String?         @db.Text
+  observaciones   String?         @db.Text
+
+  // Costos y totales
+  subtotal        Float           @default(0)
+  descuento       Float           @default(0)
+  impuesto        Float           @default(0)
+  total           Float           @default(0)
+
+  // Información de pago
+  metodoPago      MetodoPago      @default(EFECTIVO)
+  estadoPago      EstadoPago      @default(PENDIENTE)
+  fechaPago       DateTime?
+
+  // Estado de la venta
+  estado          EstadoVenta     @default(ACTIVA)
+
+  // Usuario que realizó la venta
+  vendedor        String?
+
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  // Relaciones con productos y servicios
+  productos       VentaProducto[]
+  servicios       VentaServicio[]
+
+  @@index([numeroVenta])
+  @@index([clienteId])
+  @@index([vehiculoId])
+  @@index([fecha])
+  @@index([estado])
+  @@index([sucursalId])
+  @@index([empresaId])
+}
+
+model VentaProducto {
+  id              String    @id @default(cuid())
+  ventaId         String
+  venta           Venta     @relation(fields: [ventaId], references: [id], onDelete: Cascade)
+
+  // Producto vendido (AutoParte)
+  productoId      String
+  producto        AutoParte @relation(fields: [productoId], references: [id])
+
+  // Detalles de la venta
+  cantidad        Int
+  precioUnitario  Float
+  descuento       Float     @default(0)
+  subtotal        Float
+
+  createdAt       DateTime  @default(now())
+
+  @@unique([ventaId, productoId])
+  @@index([ventaId])
+  @@index([productoId])
+}
+
+model VentaServicio {
+  id              String    @id @default(cuid())
+  ventaId         String
+  venta           Venta     @relation(fields: [ventaId], references: [id], onDelete: Cascade)
+
+  // Servicio vendido
+  servicioId      String
+  servicio        Servicio  @relation(fields: [servicioId], references: [id])
+
+  // Detalles de la venta
+  cantidad        Int       @default(1)
+  precioUnitario  Float
+  descuento       Float     @default(0)
+  subtotal        Float
+
+  // Información adicional del servicio
+  tecnico         String?   // Técnico que realizó el servicio
+  fechaRealizado  DateTime?
+  estado          EstadoServicio @default(PENDIENTE)
+
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@unique([ventaId, servicioId])
+  @@index([ventaId])
+  @@index([servicioId])
+}
+
+// ============================================
+// CONFIGURACIÓN POR EMPRESA
+// ============================================
+
+model ConfiguracionEmpresa {
+  id              String   @id @default(cuid())
+  empresaId       String   @unique
+  empresa         Empresa  @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+
+  // Datos fiscales
+  tipoDocumento   String?  // RUC, CUIT, RFC, NIT
+  regimen         String?
+
+  // Preferencias
+  moneda          String   @default("ARS")
+  zonaHoraria     String   @default("America/Argentina/Buenos_Aires")
+
+  // Branding
+  logoUrl         String?
+  colorPrimario   String   @default("#007F92")
+  colorSecundario String   @default("#EE8600")
+  nombreSistema   String?
+
+  // Impuestos y valores
+  porcentajeIva   Float    @default(21.0)
+
+  // Configuración de órdenes
+  diasGarantia    Int      @default(30)
+  prefijoOrden    String   @default("ORD")
+  prefijoVenta    String   @default("VTA")
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+// ============================================
+// NOTIFICACIONES
+// ============================================
+
+model Notificacion {
+  id          String              @id @default(cuid())
+  empresaId   String
+  empresa     Empresa             @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  usuarioId   String              // Destinatario
+  usuario     Usuario             @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  tipo        TipoNotificacion
+  titulo      String
+  mensaje     String              @db.Text
+  leida       Boolean             @default(false)
+  url         String?             // Link a la entidad relacionada
+  entidad     String?             // Tipo de entidad (Orden, Venta, AutoParte, etc.)
+  entidadId   String?
+  createdAt   DateTime            @default(now())
+
+  @@index([usuarioId, leida])
+  @@index([empresaId])
+  @@index([createdAt])
+}
+
+// ============================================
+// INTENTOS DE LOGIN (brute force protection)
+// ============================================
+
+model IntentosLogin {
+  id          String   @id @default(cuid())
+  email       String
+  ip          String?
+  exitoso     Boolean  @default(false)
+  empresaId   String?
+  empresa     Empresa? @relation(fields: [empresaId], references: [id])
+  bloqueadoHasta DateTime?
+  intentos    Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([email])
+  @@index([email])
+  @@index([ip])
+}
+
+// ============================================
+// AUDITORÍA
+// ============================================
+
+model AuditoriaLog {
+  id             String   @id @default(cuid())
+  empresaId      String
+  empresa        Empresa  @relation(fields: [empresaId], references: [id])
+  usuarioId      String
+  usuarioNombre  String
+  accion         String   // CREATE, UPDATE, DELETE, LOGIN, LOGOUT
+  entidad        String   // Cliente, Orden, Venta, AutoParte, etc.
+  entidadId      String?
+  descripcion    String?  @db.Text
+  datosAntes     Json?
+  datosDespues   Json?
+  ip             String?
+  createdAt      DateTime @default(now())
+
+  @@index([empresaId, createdAt])
+  @@index([empresaId, entidad])
+  @@index([usuarioId])
+}
+
+// ============================================
+// ENUMS
+// ============================================
+
+enum TipoVehiculo {
+  AUTO
+  MOTO
+}
+
+enum TipoCombustible {
+  GASOLINA
+  DIESEL
+  GLP
+  ELECTRICO
+  HIBRIDO
+}
+
+enum TipoTransmision {
+  MANUAL
+  AUTOMATICA
+  SECUENCIAL
+}
+
+enum CategoriaRepuesto {
+  MOTOR
+  TRANSMISION
+  SUSPENSION
+  FRENOS
+  ELECTRICO
+  CARROCERIA
+  NEUMATICOS
+  ACEITES_LUBRICANTES
+  FILTROS
+  ILUMINACION
+  ESCAPE
+  CLIMATIZACION
+  OTROS
+}
+
+enum CategoriaServicio {
+  MANTENIMIENTO_PREVENTIVO
+  REPARACION_MOTOR
+  REPARACION_TRANSMISION
+  SISTEMA_FRENOS
+  SUSPENSION_DIRECCION
+  SISTEMA_ELECTRICO
+  AIRE_ACONDICIONADO
+  ALINEACION_BALANCEO
+  DIAGNOSTICO
+  CAMBIO_ACEITE
+  OTROS
+}
+
+enum EstadoOrden {
+  RECEPCIONADO
+  EN_DIAGNOSTICO
+  PRESUPUESTADO
+  APROBADO
+  EN_PROCESO
+  EN_ESPERA_REPUESTOS
+  COMPLETADO
+  ENTREGADO
+  CANCELADO
+}
+
+enum EstadoServicio {
+  PENDIENTE
+  EN_PROCESO
+  COMPLETADO
+}
+
+enum Prioridad {
+  BAJA
+  NORMAL
+  ALTA
+  URGENTE
+}
+
+enum TipoMovimiento {
+  ENTRADA       // Compra o entrada de inventario
+  SALIDA        // Venta o salida de inventario
+  AJUSTE        // Ajuste de inventario (positivo o negativo)
+  DEVOLUCION    // Devolución de cliente o a proveedor
+}
+
+enum EstadoParte {
+  NUEVO         // Parte nueva
+  USADO         // Parte usada/reconstruida
+}
+
+enum EstadoOrdenCompra {
+  PENDIENTE     // Orden creada, esperando confirmación
+  CONFIRMADA    // Proveedor confirmó la orden
+  EN_TRANSITO   // Productos en camino
+  RECIBIDA_PARCIAL // Recibida parcialmente
+  RECIBIDA      // Completamente recibida
+  CANCELADA     // Orden cancelada
+}
+
+enum MetodoPago {
+  EFECTIVO
+  TARJETA
+  TRANSFERENCIA
+  CREDITO
+}
+
+enum EstadoPago {
+  PENDIENTE
+  PAGADO
+  PARCIAL
+  VENCIDO
+}
+
+enum TipoVenta {
+  PRODUCTO      // Venta solo de productos
+  SERVICIO      // Venta solo de servicios
+  MIXTA         // Venta de productos y servicios
+}
+
+enum EstadoVenta {
+  ACTIVA        // Venta activa
+  ANULADA       // Venta anulada
+  DEVUELTA      // Venta con devolución
+}
+
+enum RolUsuario {
+  SUPER_ADMIN   // Super administrador - gestiona múltiples empresas
+  ADMINISTRADOR // Acceso total al sistema de una empresa
+  GERENTE       // Gestión de sucursal, reportes, usuarios
+  VENDEDOR      // Ventas, clientes, consultas
+  MECANICO      // Órdenes de trabajo, servicios
+  ALMACENERO    // Inventario, órdenes de compra
+  CAJERO        // Ventas, facturación
+}
+
+enum EstadoEmpresa {
+  ACTIVA
+  SUSPENDIDA
+  TRIAL
+}
+
+enum PlanEmpresa {
+  BASICO       // 1 sucursal, hasta 5 usuarios
+  PROFESIONAL  // hasta 3 sucursales, hasta 20 usuarios
+  ENTERPRISE   // sucursales y usuarios ilimitados
+}
+
+// ============================================
+// MODELOS DE AGENDA / CITAS
+// ============================================
+
+model Cita {
+  id            String      @id @default(cuid())
+  numeroCita    String      @unique
+  fecha         DateTime
+  duracion      Int         @default(60) // minutos
+  asunto        String?
+  descripcion   String?     @db.Text
+  observaciones String?     @db.Text
+  estado        EstadoCita  @default(PROGRAMADA)
+
+  clienteId     String
+  cliente       Cliente     @relation(fields: [clienteId], references: [id])
+  vehiculoId    String
+  vehiculo      Vehiculo    @relation(fields: [vehiculoId], references: [id])
+
+  mecanicoId    String?
+  mecanico      Mecanico?   @relation(fields: [mecanicoId], references: [id])
+
+  sucursalId    String?
+  sucursal      Sucursal?   @relation(fields: [sucursalId], references: [id])
+
+  empresaId     String
+  empresa       Empresa     @relation(fields: [empresaId], references: [id])
+
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  @@index([fecha])
+  @@index([estado])
+  @@index([clienteId])
+  @@index([vehiculoId])
+  @@index([mecanicoId])
+  @@index([sucursalId])
+  @@index([empresaId])
+}
+
+enum EstadoCita {
+  PROGRAMADA
+  CONFIRMADA
+  REALIZADA
+  CANCELADA
+  NO_ASISTIO
+}
+
+enum TipoNotificacion {
+  STOCK_BAJO          // Autoparte con stock bajo el mínimo
+  ORDEN_NUEVA         // Nueva orden de trabajo asignada
+  ORDEN_COMPLETADA    // Orden completada
+  ORDEN_VENCIDA       // Orden con fecha estimada vencida
+  VENTA_NUEVA         // Nueva venta registrada
+  FACTURA_VENCIDA     // Factura con pago vencido
+  SISTEMA             // Mensaje del sistema/admin
+  CUENTA_POR_COBRAR   // Cuenta por cobrar próxima a vencer
+}

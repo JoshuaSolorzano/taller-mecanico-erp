@@ -1,0 +1,89 @@
+# ===========================
+# DEPENDENCIAS
+# ===========================
+/node_modules
+/.pnp
+.pnp.js
+
+# ===========================
+# NEXT.JS
+# ===========================
+/.next/
+/out/
+/build
+next-env.d.ts
+
+# ===========================
+# VARIABLES DE ENTORNO (NUNCA subir al repo)
+# ===========================
+.env
+.env.local
+.env.development
+.env.development.local
+.env.test
+.env.test.local
+.env.staging
+.env.production
+.env.production.local
+.env*.local
+
+# ===========================
+# PRISMA
+# ===========================
+/generated
+prisma/migrations/
+
+# ===========================
+# TYPESCRIPT
+# ===========================
+*.tsbuildinfo
+tsconfig.tsbuildinfo
+
+# ===========================
+# LOGS
+# ===========================
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+*.log
+
+# ===========================
+# TESTS / COVERAGE
+# ===========================
+/coverage
+
+# ===========================
+# SISTEMA OPERATIVO
+# ===========================
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.pem
+
+# ===========================
+# EDITORES / IDEs
+# ===========================
+.vscode/
+.idea/
+*.swp
+*.swo
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+
+# ===========================
+# VERCEL / DEPLOY
+# ===========================
+.vercel
+
+# ===========================
+# CLAUDE CODE (herramienta de desarrollo)
+# ===========================
+.claude/
+
+# ===========================
+# ARCHIVOS DE DISTRIBUCIÓN
+# ===========================
+/dist
